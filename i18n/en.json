@@ -1,0 +1,12 @@
+[
+  "--install --add-users` from a sites folder (dev, test, sandboxes, demos):",
+  ".ddev.site, its mail sent to the project's mail catcher (port 8026).",
+  ".ddev.site, the portal at https://auth.",
+  "\"` runs the portal's own command line in the web container,",
+  "` says what the site is; `--authelia=\"",
+  "` sets up webship-js with the sign-in portal step pack; `--run` runs the suite.",
+  "`bash cmd-authelia-project.sh",
+  "`bash cmd-tools-authelia-cli.sh",
+  "`bash cmd-tools-testing.sh",
+  "run as a daemon of a DDEV project of type php with no database container (the file user backend and SQLite; the web container capped at 1 GB): the app at https://"
+]

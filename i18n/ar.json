@@ -1,0 +1,14 @@
+{
+  "--install --add-users` from a sites folder (dev, test, sandboxes, demos):": "--install --add-users` من مجلد مواقع (dev وtest وsandboxes وdemos):",
+  ".ddev.site, its mail sent to the project's mail catcher (port 8026).": ".ddev.site، ويُرسَل بريدها إلى ملتقط البريد في المشروع (المنفذ 8026).",
+  ".ddev.site, the portal at https://auth.": ".ddev.site، وبوابة الدخول على https://auth.",
+  "\"` runs the portal's own command line in the web container,": "\"` يشغّل سطر أوامر البوابة نفسها داخل حاوية الويب،",
+  "` says what the site is; `--authelia=\"": "` يعرض ما هو الموقع؛ و`--authelia=\"",
+  "` sets up webship-js with the sign-in portal step pack; `--run` runs the suite.": "` يُعدّ webship-js مع حزمة خطوات بوابة الدخول؛ و`--run` يشغّل مجموعة الاختبارات.",
+  "`bash cmd-authelia-project.sh": "`bash cmd-authelia-project.sh",
+  "`bash cmd-tools-authelia-cli.sh": "`bash cmd-tools-authelia-cli.sh",
+  "`bash cmd-tools-testing.sh": "`bash cmd-tools-testing.sh",
+  "run as a daemon of a DDEV project of type php with no database container (the file user backend and SQLite; the web container capped at 1 GB): the app at https://": "تعمل كخدمة خلفية في مشروع DDEV من النوع php بلا حاوية قاعدة بيانات (ملف المستخدمين وSQLite؛ حاوية الويب محدودة بـ 1 غيغابايت): التطبيق على https://",
+  "Authelia": "Authelia",
+  "A builder for sites behind the Authelia sign-in portal (its release, one-time codes, the default accounts), and the tool for its command line": "منشئ لمواقع خلف بوابة الدخول Authelia (إصدارها ورموز الاستخدام لمرة واحدة والحسابات الافتراضية)، وأداة لسطر أوامرها"
+}
