@@ -101,16 +101,15 @@ function authelia_restart() {
   ddev exec "supervisorctl restart webextradaemons:portal >/dev/null 2>&1; true" < /dev/null ;
 }
 
-# Wait until the portal answers its health check.
+# Wait until the portal answers its health check: curl asks again every two seconds until it answers, for up to
+# plugin_authelia_wait seconds (core/config/plugin.authelia.settings.yml, 120 by default).
 function authelia_wait() {
-  local attempt ;
-  for attempt in $(seq 1 60) ; do
-    if ddev exec "curl -fsS http://127.0.0.1:9091/api/health 2>/dev/null | grep -q OK" < /dev/null > /dev/null 2>&1 ; then
-      return 0 ;
-    fi
-    sleep 2 ;
-  done
-  echo "The portal did not answer; the last lines of the web container:" ;
+  local limit="${plugin_authelia_wait:-120}" ;
+  [[ "${limit}" =~ ^[1-9][0-9]*$ ]] || limit=120 ;
+  if ddev exec "curl -fsS --retry ${limit} --retry-delay 2 --retry-all-errors --retry-max-time ${limit} --max-time 10 http://127.0.0.1:9091/api/health 2>/dev/null | grep -q OK" < /dev/null > /dev/null 2>&1 ; then
+    return 0 ;
+  fi
+  echo "The portal did not answer within ${limit} s; the last lines of the web container:" ;
   ddev logs -s web --tail 40 < /dev/null 2>&1 | tail -40 ;
   return 1 ;
 }
@@ -261,18 +260,18 @@ function authelia_build() {
 
   cd ${WORKSPACE_ROOT}/${doc_name} || exit 1 ;
 
-  drop_database ;
+  authelia_ddev_locked drop_database ;
   rm -rf "${PROJECT_NAME}" ;
   mkdir -p "${PROJECT_NAME}/app" ;
   cd "${project_path}" || exit 1 ;
 
   # nginx and PHP for the app, no database container: the portal keeps its data in SQLite. The portal answers at
   # auth.<name>.ddev.site, the app at <name>.ddev.site.
-  ddev config --project-type=php --docroot=app --project-name=${PROJECT_NAME} --php-version=${AUTHELIA_PHP_VERSION} \
+  authelia_ddev_locked ddev config --project-type=php --docroot=app --project-name=${PROJECT_NAME} --php-version=${AUTHELIA_PHP_VERSION} \
     --webserver-type=nginx-fpm --omit-containers=db --additional-hostnames="auth.${PROJECT_NAME}" \
     --nodejs-version=$(ddev_nodejs_version) < /dev/null || exit 1 ;
   mkdir -p .ddev/authelia ;
-  ddev_up start -y || exit 1 ;
+  authelia_ddev_locked ddev_up start -y || exit 1 ;
 
   echo "Fetching the site files of ${AUTHELIA_STEPS_PACKAGE} (the app and the portal's configuration)." ;
   authelia_fetch_site_files "${project_path}" || exit 1 ;
@@ -285,7 +284,7 @@ function authelia_build() {
   [ "${ADD_USERS}" == 'yes' ] && accounts=("${users[@]}") ;
   authelia_write_users "${project_path}" "${accounts[@]}" || exit 1 ;
   # The daemon, nginx's server blocks and the memory cap are read when the project starts.
-  ddev_up restart || exit 1 ;
+  authelia_ddev_locked ddev_up restart || exit 1 ;
   authelia_wait || exit 1 ;
 
   if [ "${INSTALL}" == 'yes' ] ; then
@@ -325,7 +324,7 @@ function add_authelia_users() {
   done
   local status=0 ;
   if ! ddev describe -j 2>/dev/null | grep -q '"status":"running"' ; then
-    ddev start -y < /dev/null || status=1 ;
+    authelia_ddev_locked ddev start -y < /dev/null || status=1 ;
   fi
   { authelia_write_users "$(pwd)" "${users[@]}" && authelia_wait > /dev/null && authelia_write_codes "${users[@]}" ; } || status=1 ;
   cd ${WORKSPACE_ROOT}/${doc_name};
@@ -365,7 +364,7 @@ function authelia_cli_tool() {
   authelia_enter_project || exit 1 ;
 
   if ! ddev describe -j 2>/dev/null | grep -q '"status":"running"' ; then
-    ddev start -y < /dev/null || exit 1 ;
+    authelia_ddev_locked ddev start -y < /dev/null || exit 1 ;
   fi
 
   if [ ! "${AUTHELIA}" == '_none_' ] ; then
@@ -513,4 +512,30 @@ PYEOF
   if ! authelia_is_installed "${project_path}" ; then
     echo "  the site was built without --install: only administrator is there, with no one-time code; site.feature needs the accounts of --install --add-users" ;
   fi
+}
+
+# One ddev config, start, restart or delete at a time on this machine: each one can recreate DDEV's shared router,
+# and two at once can leave it removed, taking every *.ddev.site address down. The lock is the one the dashboard and
+# the core's ddev wrapper hold (WORKSPACE_DDEV_LOCK names another file); a caller that holds it already says so with
+# DDEV_ROUTER_LOCK_HELD, and then it is not taken again. The wait for it is plugin_authelia_lock_wait seconds
+# (core/config/plugin.authelia.settings.yml, 1800 by default). With no flock on the machine the command runs as before.
+function authelia_ddev_locked() {
+  local lock="${WORKSPACE_DDEV_LOCK:-${WORKSPACE_ROOT}/.ddev-router.lock}" wait="${plugin_authelia_lock_wait:-1800}" fd rc ;
+  [[ "${wait}" =~ ^[0-9]+$ ]] || wait=1800 ;
+  if [ -n "${DDEV_ROUTER_LOCK_HELD:-}" ] || ! command -v flock > /dev/null 2>&1 || ! { exec {fd}>> "${lock}" ; } 2> /dev/null ; then
+    "$@" ;
+    return $? ;
+  fi
+  if ! flock -x -n "${fd}" ; then
+    echo "Waiting for another ddev config or start on this machine to finish (${lock})." ;
+    if ! flock -x -w "${wait}" "${fd}" ; then
+      exec {fd}>&- ;
+      echo "The ddev lock ${lock} was not free after ${wait} s." ;
+      return 1 ;
+    fi
+  fi
+  ( exec {fd}>&- ; export DDEV_ROUTER_LOCK_HELD=1 ; "$@" ) ;
+  rc=$? ;
+  exec {fd}>&- ;
+  return ${rc} ;
 }
